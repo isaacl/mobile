@@ -307,7 +307,7 @@ class const OpponentLeftCountdown({
     if (!canClaim) {
       return CountdownClockBuilder(
         timeLeft: countdown.$1,
-        clockUpdatedAt: countdown.$2,
+        startAt: countdown.$2,
         active: true,
         builder: (context, duration) => Text(
           context.l10n.opponentLeftCounter(duration.inSeconds),

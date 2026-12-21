@@ -146,6 +146,11 @@ class const _TvGameBody({
     return asyncGame.when(
       data: (gameState) {
         final game = gameState.game;
+        final clockData = game.clock;
+        // The socket event is timestamped on receipt; add server lag to get the countdown start.
+        final countdownStartAt = clockData == null
+            ? null
+            : clockData.at.add(clockData.lag ?? const Duration(milliseconds: 10));
         final position = gameState.game.positionAt(gameState.stepCursor);
         final clockTenths = ref.watch(
           accountPreferencesProvider.select((prefs) => prefs.value?.clockTenths),
@@ -174,12 +179,11 @@ class const _TvGameBody({
           game: game.copyWith(black: game.black.setOnGame(true)),
           side: Side.black,
           matchupScore: matchupData?.users[game.black.user!.id],
-          clock: gameState.game.clock != null
+          clock: clockData != null
               ? CountdownClockBuilder(
                   key: blackClockKey,
-                  timeLeft: gameState.game.clock!.black,
-                  delay: gameState.game.clock!.lag ?? const Duration(milliseconds: 10),
-                  clockUpdatedAt: gameState.game.clock!.at,
+                  timeLeft: clockData.black,
+                  startAt: countdownStartAt,
                   active: gameState.activeClockSide == Side.black,
                   builder: (context, timeLeft) {
                     return Clock(
@@ -196,12 +200,11 @@ class const _TvGameBody({
           game: game.copyWith(white: game.white.setOnGame(true)),
           side: Side.white,
           matchupScore: matchupData?.users[game.white.user!.id],
-          clock: gameState.game.clock != null
+          clock: clockData != null
               ? CountdownClockBuilder(
                   key: whiteClockKey,
-                  timeLeft: gameState.game.clock!.white,
-                  clockUpdatedAt: gameState.game.clock!.at,
-                  delay: gameState.game.clock!.lag ?? const Duration(milliseconds: 10),
+                  timeLeft: clockData.white,
+                  startAt: countdownStartAt,
                   active: gameState.activeClockSide == Side.white,
                   builder: (context, timeLeft) {
                     return Clock(

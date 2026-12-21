@@ -610,7 +610,7 @@ class const _PlayerWidget({
                                 isClockActive: isClockActive,
                               ),
                               tickInterval: const Duration(seconds: 1),
-                              clockUpdatedAt: game.updatedClockAt,
+                              startAt: game.updatedClockAt,
                             )
                           : _Clock(
                               timeLeft: pastClock!,

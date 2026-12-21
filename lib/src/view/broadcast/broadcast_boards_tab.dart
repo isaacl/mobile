@@ -447,7 +447,7 @@ class const _PlayerWidget({
                     ),
                   ),
                   tickInterval: const Duration(seconds: 1),
-                  clockUpdatedAt: game.updatedClockAt,
+                  startAt: game.updatedClockAt,
                 ),
             ],
           ),

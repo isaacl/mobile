@@ -174,7 +174,7 @@ void main() {
         MaterialApp(
           home: CountdownClockBuilder(
             timeLeft: const Duration(seconds: 10),
-            clockUpdatedAt: clock.clock.now(),
+            startAt: clock.clock.now(),
             active: true,
             builder: clockBuilder,
           ),
@@ -193,7 +193,7 @@ void main() {
         MaterialApp(
           home: CountdownClockBuilder(
             timeLeft: const Duration(seconds: 11),
-            clockUpdatedAt: clock.clock.now(),
+            startAt: clock.clock.now(),
             active: true,
             builder: clockBuilder,
           ),
@@ -206,7 +206,7 @@ void main() {
       expect(find.text('0:00.0'), findsOneWidget);
     });
 
-    testWidgets('do not update if timeLeft is different but clockUpdatedAt is same', (
+    testWidgets('do not update if timeLeft is different but startAt is same', (
       WidgetTester tester,
     ) async {
       final now = clock.clock.now();
@@ -214,7 +214,7 @@ void main() {
         MaterialApp(
           home: CountdownClockBuilder(
             timeLeft: const Duration(seconds: 10),
-            clockUpdatedAt: now,
+            startAt: now,
             active: true,
             builder: clockBuilder,
           ),
@@ -233,7 +233,7 @@ void main() {
         MaterialApp(
           home: CountdownClockBuilder(
             timeLeft: const Duration(seconds: 11),
-            clockUpdatedAt: now,
+            startAt: now,
             active: true,
             builder: clockBuilder,
           ),
@@ -245,7 +245,7 @@ void main() {
       expect(find.text('0:00.0'), findsOneWidget);
     });
 
-    testWidgets('update if timeLeft is different and clockUpdatedAt is null', (
+    testWidgets('update if timeLeft is different and startAt is null', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -319,13 +319,14 @@ void main() {
       expect(find.text('0:09.7', findRichText: true), findsOneWidget);
     });
 
-    testWidgets('starts with a delay if set', (WidgetTester tester) async {
+    testWidgets('waits until the absolute startAt', (WidgetTester tester) async {
+      final startAt = clock.clock.now().add(const Duration(milliseconds: 250));
       await tester.pumpWidget(
         MaterialApp(
           home: CountdownClockBuilder(
             timeLeft: const Duration(seconds: 10),
             active: true,
-            delay: const Duration(milliseconds: 250),
+            startAt: startAt,
             builder: clockBuilder,
           ),
         ),
@@ -337,8 +338,18 @@ void main() {
       expect(find.text('0:09.9', findRichText: true), findsOneWidget);
     });
 
-    testWidgets('compensates for UI lag', (WidgetTester tester) async {
-      final now = clock.clock.now();
+    testWidgets('honors a future startAt when becoming active', (WidgetTester tester) async {
+      final startAt = clock.clock.now().add(const Duration(milliseconds: 250));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: false,
+            startAt: startAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       await tester.pumpWidget(
@@ -346,8 +357,28 @@ void main() {
           home: CountdownClockBuilder(
             timeLeft: const Duration(seconds: 10),
             active: true,
-            delay: const Duration(milliseconds: 200),
-            clockUpdatedAt: now,
+            startAt: startAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      expect(find.text('0:10.0', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('0:10.0', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('0:09.9', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('waits for a future startAt when built before it', (WidgetTester tester) async {
+      final startAt = clock.clock.now().add(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            startAt: startAt,
             builder: clockBuilder,
           ),
         ),
@@ -357,13 +388,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('0:10.0', findRichText: true), findsOneWidget);
 
-      // delay was 200ms but UI lagged 100ms so with the compensation the clock has started already
+      // The countdown starts at startAt, not when the widget is built.
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('0:09.9', findRichText: true), findsOneWidget);
     });
 
-    testWidgets('UI lag negative start delay', (WidgetTester tester) async {
-      final now = clock.clock.now();
+    testWidgets('subtracts elapsed time when startAt is in the past', (WidgetTester tester) async {
+      final startAt = clock.clock.now().add(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 200));
 
       await tester.pumpWidget(
@@ -371,14 +402,100 @@ void main() {
           home: CountdownClockBuilder(
             timeLeft: const Duration(seconds: 10),
             active: true,
-            delay: const Duration(milliseconds: 100),
-            clockUpdatedAt: now,
+            startAt: startAt,
             builder: clockBuilder,
           ),
         ),
       );
-      // delay was 100ms but UI lagged 200ms so the clock time is already 100ms ahead
+      // The countdown started 100ms before the widget was built.
       expect(find.text('0:09.9', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('uses one startAt when time and activity change together', (
+      WidgetTester tester,
+    ) async {
+      final updatedAt = clock.clock.now();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: false,
+            startAt: updatedAt.subtract(const Duration(seconds: 1)),
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Like a move event that makes the side active: both the time and the activity change.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            startAt: updatedAt.add(const Duration(milliseconds: 100)),
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      // The countdown started 100ms before this update was rendered.
+      expect(find.text('0:09.9', findRichText: true), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            startAt: updatedAt.add(const Duration(milliseconds: 100)),
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('0:09.8', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('preserves elapsed time when stopped and resumed', (WidgetTester tester) async {
+      final updatedAt = clock.clock.now();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            startAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: false,
+            startAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      expect(find.text('0:09.7', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('0:09.7', findRichText: true), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            startAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      expect(find.text('0:09.7', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('0:09.6', findRichText: true), findsOneWidget);
     });
   });
 }
