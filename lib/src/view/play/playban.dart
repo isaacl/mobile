@@ -51,7 +51,7 @@ class const PlaybanMessage({
         const SizedBox(height: 16.0),
         CountdownClockBuilder(
           timeLeft: playban.duration,
-          clockUpdatedAt: playban.date,
+          startAt: playban.date,
           active: true,
           tickInterval: const Duration(seconds: 1),
           builder: (BuildContext context, Duration timeleft) => Center(

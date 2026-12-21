@@ -244,7 +244,7 @@ class const _Body({required final TournamentId id, required final TournamentStat
                       Text(context.l10n.startingIn, style: const TextStyle(fontSize: 14)),
                     CountdownClockBuilder(
                       timeLeft: timeLeft.$1,
-                      clockUpdatedAt: timeLeft.$2,
+                      startAt: timeLeft.$2,
                       active: true,
                       tickInterval: const Duration(seconds: 1),
                       builder: (BuildContext context, Duration timeLeft) => Text(

@@ -139,7 +139,7 @@ class const _TournamentGameTitle(final TournamentMeta tournament) extends Statel
         const SizedBox(width: 4.0),
         CountdownClockBuilder(
           timeLeft: tournament.clock.timeLeft,
-          clockUpdatedAt: tournament.clock.at,
+          startAt: tournament.clock.at,
           active: true,
           tickInterval: const Duration(seconds: 1),
           builder: (BuildContext context, Duration timeLeft) => Center(

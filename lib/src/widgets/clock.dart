@@ -156,14 +156,10 @@ typedef ClockWidgetBuilder = Widget Function(BuildContext, Duration);
 /// The clock will update the UI every [tickInterval], which defaults to 100ms,
 /// and the [builder] will be called with the new [timeLeft] value.
 ///
-/// The clock can be synchronized with the time at which the clock event was received from the server
-/// by setting the [clockUpdatedAt] parameter.
-/// If the [clockUpdatedAt] parameter is set, the clock will only update the [timeLeft] value when
-/// the [clockUpdatedAt] parameter changes. This way the clock can be reset with the same [timeLeft] value.
+/// The countdown can be synchronized to an absolute start time by setting [startAt].
+/// When [startAt] is set, changing it resets [timeLeft], even if the duration is unchanged.
 ///
-/// The [delay] parameter can be used to delay the start of the clock.
-///
-/// The clock will stop counting down when [active] is set to `false`.
+/// The countdown will stop when [active] is set to `false`.
 ///
 /// The clock will stop counting down when the time left reaches zero.
 class const CountdownClockBuilder({
@@ -176,19 +172,15 @@ class const CountdownClockBuilder({
   /// A [ClockWidgetBuilder] that builds the clock on each tick with the new [timeLeft] value.
   required final ClockWidgetBuilder builder,
 
-  /// The delay before the clock starts counting down.
-  ///
-  /// This can be used to implement lag compensation.
-  final Duration? delay,
-
   /// The interval at which the clock updates the UI.
   final Duration tickInterval = const Duration(milliseconds: 100),
 
-  /// The time at which the clock was updated.
+  /// The absolute time at which [timeLeft] starts counting down.
   ///
-  /// Use this parameter to synchronize the clock with the time at which the clock
-  /// event was received from the server and to compensate for UI lag.
-  final DateTime? clockUpdatedAt,
+  /// A future timestamp delays the countdown until then. A past timestamp accounts for elapsed
+  /// time since the countdown started. When set, changes to this value reset the countdown even if
+  /// [timeLeft] is unchanged.
+  final DateTime? startAt,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -196,81 +188,88 @@ class const CountdownClockBuilder({
 }
 
 class _CountdownClockState() extends State<CountdownClockBuilder> {
-  Timer? _timer;
-  DateTime? _lastStarted;
-  Duration _timeAtStart = Duration.zero;
+  Timer? _countdownTimer;
+  DateTime? _countdownStartAt;
+  Duration _timeLeftAtStart = Duration.zero;
+  bool _isPaused = false;
 
   Duration get timeLeft {
-    final lastStarted = _lastStarted;
-    if (lastStarted == null) return _timeAtStart;
-    final elapsed = clock.now().difference(lastStarted);
-    final remaining = _timeAtStart - (elapsed.isNegative ? Duration.zero : elapsed);
+    final countdownStartAt = _countdownStartAt;
+    if (countdownStartAt == null) return _timeLeftAtStart;
+    final elapsed = clock.now().difference(countdownStartAt);
+    final remaining = _timeLeftAtStart - (elapsed.isNegative ? Duration.zero : elapsed);
     return remaining.isNegative ? Duration.zero : remaining;
   }
 
-  void startClock({DateTime? startedAt, bool restart = false}) {
-    if (_lastStarted != null && !restart) return;
-    _lastStarted = (startedAt ?? clock.now()).add(widget.delay ?? Duration.zero);
-    _scheduleTick();
+  void _startCountdown({DateTime? startAt, bool restart = false}) {
+    if (_countdownStartAt != null && !restart) return;
+    _countdownStartAt = startAt ?? clock.now();
+    _isPaused = false;
+    _scheduleCountdownTick();
   }
 
-  void _scheduleTick() {
-    _timer?.cancel();
-    final lastStarted = _lastStarted;
-    if (lastStarted == null) return;
-    final untilStart = lastStarted.difference(clock.now());
-    _timer = Timer(untilStart.isNegative ? widget.tickInterval : untilStart, _tick);
+  void _scheduleCountdownTick() {
+    _countdownTimer?.cancel();
+    final countdownStartAt = _countdownStartAt;
+    if (countdownStartAt == null) return;
+    final untilStart = countdownStartAt.difference(clock.now());
+    _countdownTimer = Timer(
+      untilStart.isNegative ? widget.tickInterval : untilStart,
+      _tickCountdown,
+    );
   }
 
-  void _tick() {
+  void _tickCountdown() {
     setState(() {});
     if (timeLeft > Duration.zero) {
-      _scheduleTick();
+      _scheduleCountdownTick();
     }
   }
 
-  void stopClock({bool preserveTime = true}) {
+  void _stopCountdown({bool preserveTime = true}) {
     if (preserveTime) {
-      _timeAtStart = timeLeft;
+      _timeLeftAtStart = timeLeft;
     }
-    _lastStarted = null;
-    _timer?.cancel();
+    _countdownStartAt = null;
+    _isPaused = preserveTime;
+    _countdownTimer?.cancel();
   }
 
   @override
   void initState() {
     super.initState();
-    _timeAtStart = widget.timeLeft;
+    _timeLeftAtStart = widget.timeLeft;
     if (widget.active) {
-      startClock(startedAt: widget.clockUpdatedAt);
+      _startCountdown(startAt: widget.startAt);
     }
   }
 
   @override
-  void didUpdateWidget(CountdownClockBuilder oldClock) {
-    super.didUpdateWidget(oldClock);
+  void didUpdateWidget(CountdownClockBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
 
-    final timeUpdated = widget.clockUpdatedAt == null
-        ? widget.timeLeft != oldClock.timeLeft
-        : widget.clockUpdatedAt != oldClock.clockUpdatedAt;
-    if (timeUpdated) {
-      _timeAtStart = widget.timeLeft;
+    final countdownUpdated = widget.startAt == null
+        ? widget.timeLeft != oldWidget.timeLeft
+        : widget.startAt != oldWidget.startAt;
+    if (countdownUpdated) {
+      _timeLeftAtStart = widget.timeLeft;
+      if (!widget.active) _isPaused = false;
     }
 
-    if (widget.active != oldClock.active) {
+    if (widget.active != oldWidget.active) {
       if (widget.active) {
-        startClock(startedAt: timeUpdated ? widget.clockUpdatedAt : null);
+        _startCountdown(startAt: _isPaused && !countdownUpdated ? null : widget.startAt);
       } else {
-        stopClock(preserveTime: !timeUpdated);
+        _stopCountdown(preserveTime: !countdownUpdated);
       }
-    } else if (timeUpdated && widget.active) {
-      startClock(startedAt: widget.clockUpdatedAt, restart: true);
+    } else if (countdownUpdated && widget.active) {
+      _startCountdown(startAt: widget.startAt, restart: true);
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _countdownTimer?.cancel();
     super.dispose();
   }
 
