@@ -411,6 +411,63 @@ void main() {
       );
       // delay was 100ms but UI lagged 200ms so the clock time is 100ms ahead, not 200ms
       expect(find.text('0:09.9', findRichText: true), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            delay: const Duration(milliseconds: 100),
+            clockUpdatedAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('0:09.8', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('preserves elapsed time when stopped and resumed', (WidgetTester tester) async {
+      final updatedAt = clock.clock.now();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            clockUpdatedAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: false,
+            clockUpdatedAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      expect(find.text('0:09.7', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('0:09.7', findRichText: true), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            clockUpdatedAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      expect(find.text('0:09.7', findRichText: true), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('0:09.6', findRichText: true), findsOneWidget);
     });
   });
 }

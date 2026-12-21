@@ -197,66 +197,52 @@ class const CountdownClockBuilder({
 
 class _CountdownClockState() extends State<CountdownClockBuilder> {
   Timer? _timer;
-  Timer? _delayTimer;
-  Duration timeLeft = Duration.zero;
+  DateTime? _lastStarted;
+  Duration _timeAtStart = Duration.zero;
 
-  final _stopwatch = clock.stopwatch();
+  Duration get timeLeft {
+    final lastStarted = _lastStarted;
+    if (lastStarted == null) return _timeAtStart;
+    final elapsed = clock.now().difference(lastStarted);
+    final remaining = _timeAtStart - (elapsed.isNegative ? Duration.zero : elapsed);
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
 
-  void startClock() {
-    final now = clock.now();
-    final delay = widget.delay ?? Duration.zero;
-    final clockUpdatedAt = widget.clockUpdatedAt ?? now;
-    // UI lag diff: the elapsed time between the time the clock should have started
-    // and the time the clock is actually started
-    final uiLag = now.difference(clockUpdatedAt);
-    final realDelay = delay - uiLag;
-
-    // real delay is negative, we need to adjust the timeLeft.
-    if (realDelay < Duration.zero) {
-      final newTimeLeft = timeLeft + realDelay;
-      timeLeft = newTimeLeft > Duration.zero ? newTimeLeft : Duration.zero;
-    }
-
-    if (realDelay > Duration.zero) {
-      _delayTimer?.cancel();
-      _delayTimer = Timer(realDelay, _scheduleTick);
-    } else {
-      _scheduleTick();
-    }
+  void startClock({DateTime? startedAt, bool restart = false}) {
+    if (_lastStarted != null && !restart) return;
+    _lastStarted = (startedAt ?? clock.now()).add(widget.delay ?? Duration.zero);
+    _scheduleTick();
   }
 
   void _scheduleTick() {
     _timer?.cancel();
-    _timer = Timer(widget.tickInterval, _tick);
-    _stopwatch.reset();
-    _stopwatch.start();
+    final lastStarted = _lastStarted;
+    if (lastStarted == null) return;
+    final untilStart = lastStarted.difference(clock.now());
+    _timer = Timer(untilStart.isNegative ? widget.tickInterval : untilStart, _tick);
   }
 
   void _tick() {
-    final newTimeLeft = timeLeft - _stopwatch.elapsed;
-    setState(() {
-      timeLeft = newTimeLeft;
-      if (timeLeft <= Duration.zero) {
-        timeLeft = Duration.zero;
-      }
-    });
+    setState(() {});
     if (timeLeft > Duration.zero) {
       _scheduleTick();
     }
   }
 
-  void stopClock() {
-    _delayTimer?.cancel();
+  void stopClock({bool preserveTime = true}) {
+    if (preserveTime) {
+      _timeAtStart = timeLeft;
+    }
+    _lastStarted = null;
     _timer?.cancel();
-    _stopwatch.stop();
   }
 
   @override
   void initState() {
     super.initState();
-    timeLeft = widget.timeLeft;
+    _timeAtStart = widget.timeLeft;
     if (widget.active) {
-      startClock();
+      startClock(startedAt: widget.clockUpdatedAt);
     }
   }
 
@@ -268,27 +254,24 @@ class _CountdownClockState() extends State<CountdownClockBuilder> {
         ? widget.timeLeft != oldClock.timeLeft
         : widget.clockUpdatedAt != oldClock.clockUpdatedAt;
     if (timeUpdated) {
-      timeLeft = widget.timeLeft;
+      _timeAtStart = widget.timeLeft;
     }
 
-    // The clock must be started only once: starting it again would subtract the UI lag, past the
-    // start delay, from [timeLeft] a second time.
     if (widget.active != oldClock.active) {
       if (widget.active) {
-        startClock();
+        startClock(startedAt: timeUpdated ? widget.clockUpdatedAt : null);
       } else {
-        stopClock();
+        stopClock(preserveTime: !timeUpdated);
       }
     } else if (timeUpdated && widget.active) {
-      startClock();
+      startClock(startedAt: widget.clockUpdatedAt, restart: true);
     }
   }
 
   @override
   void dispose() {
-    super.dispose();
-    _delayTimer?.cancel();
     _timer?.cancel();
+    super.dispose();
   }
 
   @override
