@@ -380,5 +380,37 @@ void main() {
       // delay was 100ms but UI lagged 200ms so the clock time is already 100ms ahead
       expect(find.text('0:09.9', findRichText: true), findsOneWidget);
     });
+
+    testWidgets('UI lag is compensated once when the clock becomes active with a new time', (
+      WidgetTester tester,
+    ) async {
+      final updatedAt = clock.clock.now();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: false,
+            clockUpdatedAt: updatedAt.subtract(const Duration(seconds: 1)),
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Like a move event that makes the side active: both the time and the activity change.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CountdownClockBuilder(
+            timeLeft: const Duration(seconds: 10),
+            active: true,
+            delay: const Duration(milliseconds: 100),
+            clockUpdatedAt: updatedAt,
+            builder: clockBuilder,
+          ),
+        ),
+      );
+      // delay was 100ms but UI lagged 200ms so the clock time is 100ms ahead, not 200ms
+      expect(find.text('0:09.9', findRichText: true), findsOneWidget);
+    });
   });
 }

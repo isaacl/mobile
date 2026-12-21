@@ -264,26 +264,23 @@ class _CountdownClockState() extends State<CountdownClockBuilder> {
   void didUpdateWidget(CountdownClockBuilder oldClock) {
     super.didUpdateWidget(oldClock);
 
-    if (widget.clockUpdatedAt == null) {
-      if (widget.timeLeft != oldClock.timeLeft) {
-        timeLeft = widget.timeLeft;
-        if (widget.active) {
-          startClock();
-        }
-      }
-    } else if (widget.clockUpdatedAt != oldClock.clockUpdatedAt) {
+    final timeUpdated = widget.clockUpdatedAt == null
+        ? widget.timeLeft != oldClock.timeLeft
+        : widget.clockUpdatedAt != oldClock.clockUpdatedAt;
+    if (timeUpdated) {
       timeLeft = widget.timeLeft;
-      if (widget.active) {
-        startClock();
-      }
     }
 
+    // The clock must be started only once: starting it again would subtract the UI lag, past the
+    // start delay, from [timeLeft] a second time.
     if (widget.active != oldClock.active) {
       if (widget.active) {
         startClock();
       } else {
         stopClock();
       }
+    } else if (timeUpdated && widget.active) {
+      startClock();
     }
   }
 
